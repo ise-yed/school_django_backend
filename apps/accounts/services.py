@@ -41,7 +41,13 @@ def generate_and_send_otp(phone: str) -> str:
     return code
 
 
-def verify_otp_code(phone: str, code: str) -> bool:
+def consume_otp_code(phone: str) -> None:
+    """حذف کد OTP و شمارنده تلاش‌ها از کش پس از نهایی شدن ورود."""
+    cache.delete(f"otp:code:{phone}")
+    cache.delete(f"otp:attempts:{phone}")
+
+
+def verify_otp_code(phone: str, code: str, consume: bool = True) -> bool:
     otp_key = f"otp:code:{phone}"
     attempts_key = f"otp:attempts:{phone}"
 
@@ -58,6 +64,6 @@ def verify_otp_code(phone: str, code: str) -> bool:
         cache.set(attempts_key, attempts + 1, timeout=OTP_TTL_SECONDS)
         raise ValidationError("کد وارد شده اشتباه است.")
 
-    cache.delete(otp_key)
-    cache.delete(attempts_key)
+    if consume:
+        consume_otp_code(phone)
     return True

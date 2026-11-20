@@ -160,3 +160,21 @@ class EnrollmentSerializer(serializers.ModelSerializer):
         if classroom:
             attrs["academic_year"] = classroom.academic_year
         return attrs
+    
+    def create(self, validated_data):
+        school = validated_data.get("school") or self.context["request"].user.school
+        student = validated_data["student"]
+        classroom = validated_data["classroom"]
+        academic_year = classroom.academic_year
+        is_active = validated_data.get("is_active", True)
+
+        enrollment, _ = Enrollment.objects.update_or_create(
+            school=school,
+            student=student,
+            academic_year=academic_year,
+            defaults={
+                "classroom": classroom,
+                "is_active": is_active,
+            },
+        )
+        return enrollment

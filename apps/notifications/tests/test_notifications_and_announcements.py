@@ -247,7 +247,7 @@ def test_announcement_cross_school_scoping(notifications_setup):
         format="json",
     )
     assert res1.status_code == 400
-    assert "target_grade" in res1.data
+    assert "target_grade" in (res1.data.get("errors") or res1.data)
 
     # ۲. تلاش برای ارسال اعلان به کلاس مدرسه B
     res2 = client.post(
@@ -261,7 +261,7 @@ def test_announcement_cross_school_scoping(notifications_setup):
         format="json",
     )
     assert res2.status_code == 400
-    assert "target_classroom" in res2.data
+    assert "target_classroom" in (res2.data.get("errors") or res2.data)
 
 
 @pytest.mark.django_db

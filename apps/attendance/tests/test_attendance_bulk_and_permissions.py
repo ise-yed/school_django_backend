@@ -365,7 +365,7 @@ def test_single_create_attendance_security_and_idor(attendance_setup):
         format="json",
     )
     assert res_idor_student.status_code == 400
-    assert "student" in res_idor_student.data
+    assert "student" in (res_idor_student.data.get("errors") or res_idor_student.data)
 
     # ۴.۲ تلاش برای ثبت با classroom مدرسه دیگر -> 400
     res_idor_class = client.post(
@@ -380,7 +380,7 @@ def test_single_create_attendance_security_and_idor(attendance_setup):
         format="json",
     )
     assert res_idor_class.status_code == 400
-    assert "classroom" in res_idor_class.data
+    assert "classroom" in (res_idor_class.data.get("errors") or res_idor_class.data)
 
     # ۵. دانش‌آموز متعلق به مدرسه هست اما عضو این کلاس نیست -> 400
     res_wrong_enrollment = client.post(
@@ -395,7 +395,7 @@ def test_single_create_attendance_security_and_idor(attendance_setup):
         format="json",
     )
     assert res_wrong_enrollment.status_code == 400
-    assert "student" in res_wrong_enrollment.data
+    assert "student" in (res_wrong_enrollment.data.get("errors") or res_wrong_enrollment.data)
 
     # ۶. تلاش ولی برای POST تکی -> 403
     client.force_authenticate(user=attendance_setup["parent_a1"])
@@ -790,9 +790,9 @@ def test_single_attendance_atomic_transaction_rollback(attendance_setup):
     force_authenticate(request, user=teacher)
     view = AttendanceRecordViewSet.as_view({"post": "create"})
 
-    with pytest.raises(RuntimeError):
-        with patch("apps.core.models.AuditLog.objects.create", side_effect=RuntimeError("AuditLog DB failure")):
-            view(request)
+    with patch("apps.core.models.AuditLog.objects.create", side_effect=RuntimeError("AuditLog DB failure")):
+        res_error = view(request)
+        assert res_error.status_code == 500
 
     # به دلیل atomic بودن تراکنش، رکورد حضور باید رول‌بک شده باشد
     assert AttendanceRecord.objects.count() == initial_attendance_count

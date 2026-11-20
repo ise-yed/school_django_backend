@@ -65,37 +65,37 @@ def test_invalid_filter_param_returns_400_instead_of_500(filter_test_setup):
     # ۱. فیلتر دانش‌آموز با شناسه کلاس نامعتبر
     res_st = client.get("/api/v1/students/?classroom=abc")
     assert res_st.status_code == 400
-    assert "classroom" in res_st.data
+    assert "classroom" in (res_st.data.get("errors") or res_st.data)
 
     # ۲. جستجوی فازی دانش‌آموز با شناسه کلاس نامعتبر
     res_search = client.get("/api/v1/students/search/?classroom=xyz")
     assert res_search.status_code == 400
-    assert "classroom" in res_search.data
+    assert "classroom" in (res_search.data.get("errors") or res_search.data)
 
     # ۳. فیلتر کلاس‌ها با سال تحصیلی نامعتبر
     res_class = client.get("/api/v1/schools/classrooms/?academic_year=invalid")
     assert res_class.status_code == 400
-    assert "academic_year" in res_class.data
+    assert "academic_year" in (res_class.data.get("errors") or res_class.data)
 
     # ۴. فیلتر ثبت‌نام‌ها با شناسه کلاس نامعتبر
     res_enr = client.get("/api/v1/students/enrollments/?classroom=not_a_number")
     assert res_enr.status_code == 400
-    assert "classroom" in res_enr.data
+    assert "classroom" in (res_enr.data.get("errors") or res_enr.data)
 
     # ۵. فیلتر حضور و غیاب با شناسه کلاس نامعتبر
     res_att = client.get("/api/v1/attendance/records/?classroom=abc")
     assert res_att.status_code == 400
-    assert "classroom" in res_att.data
+    assert "classroom" in (res_att.data.get("errors") or res_att.data)
 
     # ۶. فیلتر انضباطی با شناسه دانش‌آموز نامعتبر
     res_disc = client.get("/api/v1/discipline/records/?student=invalid_id")
     assert res_disc.status_code == 400
-    assert "student" in res_disc.data
+    assert "student" in (res_disc.data.get("errors") or res_disc.data)
 
     # ۷. فیلتر اتصال اولیا با شناسه کلاس نامعتبر
     res_link = client.get("/api/v1/students/parent-links/?classroom=bad")
     assert res_link.status_code == 400
-    assert "classroom" in res_link.data
+    assert "classroom" in (res_link.data.get("errors") or res_link.data)
 
 
 @pytest.mark.django_db

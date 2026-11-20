@@ -189,7 +189,7 @@ def test_enrollment_cross_school_scoping(students_setup):
         format="json",
     )
     assert res1.status_code == 400
-    assert "student" in res1.data
+    assert "student" in (res1.data.get("errors") or res1.data)
 
     # ۲. تلاش برای ثبت‌نام دانش‌آموز مدرسه A در کلاس مدرسه B
     res2 = client.post(
@@ -201,7 +201,7 @@ def test_enrollment_cross_school_scoping(students_setup):
         format="json",
     )
     assert res2.status_code == 400
-    assert "classroom" in res2.data
+    assert "classroom" in (res2.data.get("errors") or res2.data)
 
 
 @pytest.mark.django_db

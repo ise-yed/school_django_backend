@@ -6,7 +6,11 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from apps.accounts.models import User
-from apps.accounts.services import generate_and_send_otp, verify_otp_code
+from apps.accounts.services import (
+    consume_otp_code,
+    generate_and_send_otp,
+    verify_otp_code,
+)
 from apps.accounts.api.v1.serializers.auth import (
     OTPRequestSerializer,
     OTPVerifySerializer,
@@ -69,7 +73,8 @@ class ParentOTPVerifyView(views.APIView):
         national_code = serializer.validated_data.get("student_national_code")
         school_id = serializer.validated_data.get("school_id")
 
-        verify_otp_code(phone, code)
+        # ابتدا صحت کد را بدون حذف از کش بررسی می‌کنیم تا در صورت نیاز به انتخاب مدرسه، کد نسوزد
+        verify_otp_code(phone, code, consume=False)
 
         pending_verification_only = False
 
@@ -104,7 +109,6 @@ class ParentOTPVerifyView(views.APIView):
                     ).first()
 
                     if existing_link is None:
-                        # اتصال جدید فقط توسط کادر آموزشی یا اکسل مدرسه تأیید می‌شود؛ ثبت خودکار جدید همواره در انتظار تأیید می‌ماند
                         ParentStudentLink.objects.create(
                             school=student.school,
                             parent_user=parent_user,
@@ -126,25 +130,28 @@ class ParentOTPVerifyView(views.APIView):
             parents = parents.filter(school_id=school_id)
 
         if not parents.exists():
+            consume_otp_code(phone)
             raise AuthenticationFailed("حساب ولی فعالی برای این شماره یافت نشد.")
 
-        # اگر مدل دانش‌آموز نصب است، بررسی کن که ولی حداقل یک فرزند تأییدشده داشته باشد
         if apps.is_installed("apps.students"):
             ParentStudentLink = apps.get_model("students", "ParentStudentLink")
             if ParentStudentLink.objects.filter(parent_user__in=parents).exists():
                 verified_parents = parents.filter(children_links__is_verified=True).distinct()
                 if not verified_parents.exists():
+                    consume_otp_code(phone)
                     raise PermissionDenied(
                         "درخواست اتصال شما ثبت شد و پس از تأیید کادر آموزشی مدرسه فعال خواهد شد."
                     )
                 parents = verified_parents
 
         if pending_verification_only and not parents.exists():
+            consume_otp_code(phone)
             raise PermissionDenied(
                 "درخواست اتصال شما ثبت شد و پس از تأیید کادر آموزشی مدرسه فعال خواهد شد."
             )
 
         if parents.count() > 1 and not school_id:
+            # کد را در کش نگه می‌داریم تا کاربر مدرسه را انتخاب و ارسال کند
             return Response(
                 {
                     "requires_school_selection": True,
@@ -153,5 +160,7 @@ class ParentOTPVerifyView(views.APIView):
                 status=status.HTTP_200_OK,
             )
 
+        # اکنون که مدرسه مشخص شده و توکن صادر می‌شود، کد یک‌بارمصرف را از کش پاک می‌کنیم
+        consume_otp_code(phone)
         parent_user = parents.first()
         return Response(get_tokens_for_user(parent_user), status=status.HTTP_200_OK)

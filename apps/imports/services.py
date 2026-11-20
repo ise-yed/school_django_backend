@@ -271,6 +271,7 @@ def analyze_excel_file(school, user, file_obj, sheet_name: str | None = None) ->
     ws = wb[selected_sheet]
 
     rows = unmerge_and_extract_rows(ws)
+    wb.close()
     header_row_1based, columns = guess_header_row_and_columns(rows)
     suggested_mapping = suggest_column_mapping(school, columns)
 
@@ -557,10 +558,17 @@ def preview_import(
     header_row: int | None = None,
     row_overrides: dict | None = None,
 ) -> dict:
+    if not import_log.file or not import_log.file.name or not import_log.file.storage.exists(import_log.file.name):
+        raise ValidationError("فایل اکسل مربوط به این لاگ یافت نشد یا قبلاً حذف شده است.")
     wb = load_workbook_safely(import_log.file)
     selected_sheet = sheet_name or import_log.sheet_name or wb.sheetnames[0]
     ws = wb[selected_sheet]
     rows = unmerge_and_extract_rows(ws)
+    wb.close()
+    try:
+        import_log.file.close()
+    except Exception:
+        pass
     used_header_row = header_row or import_log.header_row or 1
 
     result = parse_and_validate_rows(
@@ -610,10 +618,21 @@ def commit_import(
     row_overrides: dict | None = None,
 ) -> dict:
     school = import_log.school
+    if not import_log.file or not import_log.file.name or not import_log.file.storage.exists(import_log.file.name):
+        if import_log.status == ImportLog.Status.COMMITTED:
+            raise ValidationError(
+                "داده‌های این فایل اکسل قبلاً استخراج و ثبت نهایی شده‌اند و فایل منبع از سرور پاکسازی شده است."
+            )
+        raise ValidationError("فایل اکسل مربوط به این لاگ یافت نشد یا قبلاً حذف شده است.")
     wb = load_workbook_safely(import_log.file)
     selected_sheet = sheet_name or import_log.sheet_name or wb.sheetnames[0]
     ws = wb[selected_sheet]
     rows = unmerge_and_extract_rows(ws)
+    wb.close()
+    try:
+        import_log.file.close()
+    except Exception:
+        pass
     used_header_row = header_row or import_log.header_row or 1
 
     parsed = parse_and_validate_rows(
@@ -771,6 +790,14 @@ def commit_import(
         import_log.error_count = parsed["error_count"]
         import_log.errors_detail = parsed["errors"]
         import_log.save()
+
+    # حذف فیزیکی فایل اکسل از روی سرور پس از استخراج کامل داده‌ها و ثبت موفق در دیتابیس
+    if import_log.file:
+        try:
+            import_log.file.close()
+        except Exception:
+            pass
+        import_log.file.delete(save=True)
 
     return {
         "import_log_id": import_log.id,

@@ -4,6 +4,7 @@ import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APIClient
 from apps.accounts.models import User
+from apps.imports.models import ImportLog
 from apps.schools.models import AcademicYear, Classroom, Grade, School
 from apps.students.models import Enrollment, ParentStudentLink, Student
 
@@ -198,11 +199,46 @@ def test_three_step_import_analyze_preview_commit_and_idempotency(import_setup):
         is_verified=True,
     ).exists()
 
-    # ۴. اجرای مجدد Commit با تایید جابه‌جایی کلاس (و تست Idempotency که رکورد تکراری نسازد)
-    res_commit_with_transfer = client.post(
+    # بررسی اینکه فایل اکسل پس از کامیت با موفقیت از روی سرور پاکسازی شده است
+    import_log = ImportLog.objects.get(id=import_log_id)
+    assert not import_log.file
+
+    # تلاش مجدد برای کامیت با همان لاگ پاکسازی‌شده باید خطای ۴۰۰ معنادار دهد
+    res_recommit = client.post(
         "/api/v1/imports/commit/",
         {
             "import_log_id": import_log_id,
+            "classroom_id": import_setup["class_alef"].id,
+            "mapping": mapping,
+        },
+        format="json",
+    )
+    assert res_recommit.status_code == 400
+    assert "پاکسازی شده" in str(res_recommit.data)
+
+    # ۴. آپلود و اجرای مجدد همان فایل با تایید جابه‌جایی کلاس (و تست Idempotency که رکورد تکراری نسازد)
+    excel_file2 = make_excel_file(
+        "لیست_هفتم_الف_دوباره.xlsx",
+        rows=[
+            ["لیست دانش‌آموزان کلاس هفتم الف", "", "", ""],
+            ["اسم", "نام پدر", "کدملی", "موبایل ولی"],
+            ["سید محمد حسینی", "علی", 12345679, "۰۹۱۲۱۱۱۲۲۳۳"],
+            ["علی محمدی", "کاظم", "0123456789", ""],
+            ["دانش آموز خراب", "حسن", "1111111111", ""],
+        ],
+        merge_top_row=True,
+    )
+    res_analyze2 = client.post(
+        "/api/v1/imports/analyze/",
+        {"file": excel_file2},
+        format="multipart",
+    )
+    import_log2_id = res_analyze2.data["import_log_id"]
+
+    res_commit_with_transfer = client.post(
+        "/api/v1/imports/commit/",
+        {
+            "import_log_id": import_log2_id,
             "classroom_id": import_setup["class_alef"].id,
             "mapping": mapping,
             "allow_classroom_transfer": True,
@@ -217,9 +253,30 @@ def test_three_step_import_analyze_preview_commit_and_idempotency(import_setup):
     enr_transfer.refresh_from_db()
     assert enr_transfer.classroom_id == import_setup["class_alef"].id
 
-    # ۵. تست دانلود فایل اکسل خطاها و قالب نمونه
+    # فایل لاگ دوم هم پس از کامیت پاک شده است
+    import_log2 = ImportLog.objects.get(id=import_log2_id)
+    assert not import_log2.file
+
+    # ۵. تست دانلود فایل اکسل خطاها و قالب نمونه (حتی با وجود پاک شدن فایل اکسل اصلی، خروجی خطاها از دیتابیس کار می‌کند)
     res_err_excel = client.get(f"/api/v1/imports/logs/{import_log_id}/errors-excel/")
     assert res_err_excel.status_code == 200
 
     res_template = client.get("/api/v1/imports/template/")
     assert res_template.status_code == 200
+
+
+@pytest.mark.django_db
+def test_import_log_post_delete_removes_file_from_disk(import_setup):
+    """بررسی اینکه حذف ImportLog فایل فیزیکی ذخیره‌شده را از دیسک پاک می‌کند."""
+    client = APIClient()
+    client.force_authenticate(user=import_setup["admin"])
+    excel_file = make_excel_file("تست_حذف.xlsx", rows=[["نام", "کدملی"], ["علی", "0123456789"]])
+    res = client.post("/api/v1/imports/analyze/", {"file": excel_file}, format="multipart")
+    assert res.status_code == 200
+    import_log = ImportLog.objects.get(id=res.data["import_log_id"])
+    storage = import_log.file.storage
+    file_name = import_log.file.name
+    assert storage.exists(file_name)
+
+    import_log.delete()
+    assert not storage.exists(file_name)

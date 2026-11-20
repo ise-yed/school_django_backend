@@ -307,7 +307,7 @@ def test_disciplinary_record_cross_school_scoping(discipline_setup):
         format="json",
     )
     assert res_st.status_code == 400
-    assert "student" in res_st.data
+    assert "student" in (res_st.data.get("errors") or res_st.data)
 
     # ۲. تلاش برای ارجاع به کلاس مدرسه B
     res_cl = client.post(
@@ -322,4 +322,4 @@ def test_disciplinary_record_cross_school_scoping(discipline_setup):
         format="json",
     )
     assert res_cl.status_code == 400
-    assert "classroom" in res_cl.data
+    assert "classroom" in (res_cl.data.get("errors") or res_cl.data)

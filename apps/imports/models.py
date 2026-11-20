@@ -44,7 +44,12 @@ class ImportLog(SchoolOwnedModel):
         related_name="import_logs",
         verbose_name="کلاس مقصد",
     )
-    file = models.FileField(upload_to="imports/%Y/%m/", verbose_name="فایل اکسل")
+    file = models.FileField(
+        upload_to="imports/%Y/%m/",
+        verbose_name="فایل اکسل",
+        blank=True,
+        null=True,
+    )
     original_filename = models.CharField(max_length=255, blank=True)
     sheet_name = models.CharField(max_length=100, blank=True)
     header_row = models.PositiveSmallIntegerField(default=1)
@@ -65,3 +70,13 @@ class ImportLog(SchoolOwnedModel):
 
     def __str__(self):
         return f"Import #{self.id} - {self.original_filename} ({self.status})"
+
+
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
+
+
+@receiver(post_delete, sender=ImportLog)
+def auto_delete_import_log_file(sender, instance, **kwargs):
+    if instance.file:
+        instance.file.delete(save=False)

@@ -164,7 +164,7 @@ def test_cross_school_foreign_key_injection_blocked(school_setup):
         },
     )
     assert res_class.status_code == 400
-    assert "grade" in res_class.data
+    assert "grade" in (res_class.data.get("errors") or res_class.data)
 
     # تلاش برای تخصیص معلمِ مدرسه B به کلاسِ مدرسه A
     res_assign = client.post(
@@ -177,7 +177,7 @@ def test_cross_school_foreign_key_injection_blocked(school_setup):
         },
     )
     assert res_assign.status_code == 400
-    assert "teacher" in res_assign.data
+    assert "teacher" in (res_assign.data.get("errors") or res_assign.data)
 
 
 @pytest.mark.django_db

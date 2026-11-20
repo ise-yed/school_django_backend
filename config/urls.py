@@ -1,5 +1,7 @@
 from django.contrib import admin
 from django.urls import include, path
+from django.conf import settings
+from django.conf.urls.static import static
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 urlpatterns = [
@@ -14,4 +16,9 @@ urlpatterns = [
     path("api/v1/attendance/", include("apps.attendance.api.v1.urls")),
     path("api/v1/discipline/", include("apps.discipline.api.v1.urls")),
     path("api/v1/notifications/", include("apps.notifications.api.v1.urls")),
+    path("api/v1/app/", include("apps.app_versions.api.v1.urls")),
 ]
+
+# در محیط توسعه، فایل‌های media (از جمله APK) از طریق Django سرو می‌شوند
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

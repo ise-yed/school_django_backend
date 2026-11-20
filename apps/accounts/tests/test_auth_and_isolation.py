@@ -126,7 +126,7 @@ def test_staff_update_without_password_succeeds_and_preserves_password(setup_sch
         },
     )
     assert res_fail_create.status_code == 400
-    assert "password" in res_fail_create.data
+    assert "password" in (res_fail_create.data.get("errors") or res_fail_create.data)
 
     # ۲. ساخت کاربر با پسورد معتبر
     res_create = client.post(
