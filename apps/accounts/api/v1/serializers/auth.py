@@ -1,7 +1,7 @@
 from django.contrib.auth import authenticate
 from rest_framework import serializers
 from rest_framework.exceptions import AuthenticationFailed
-from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.tokens import AccessToken
 from apps.accounts.models import User
 from apps.core.normalizers import (
     normalize_and_validate_national_code,
@@ -11,12 +11,13 @@ from apps.core.normalizers import (
 
 
 def get_tokens_for_user(user: User) -> dict:
-    refresh = RefreshToken.for_user(user)
-    refresh["role"] = user.role
-    refresh["school_id"] = user.school_id
+    access = AccessToken.for_user(user)
+    access["role"] = user.role
+    access["school_id"] = user.school_id
+    token_str = str(access)
     return {
-        "refresh": str(refresh),
-        "access": str(refresh.access_token),
+        "token": token_str,
+        "access": token_str,
         "user": {
             "id": user.id,
             "username": user.username,

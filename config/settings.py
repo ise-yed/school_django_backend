@@ -104,9 +104,7 @@ REST_FRAMEWORK = {
 }
 
 SIMPLE_JWT = {
-    "ACCESS_TOKEN_LIFETIME": timedelta(hours=8),
-    "REFRESH_TOKEN_LIFETIME": timedelta(days=14),
-    "ROTATE_REFRESH_TOKENS": True,
+    "ACCESS_TOKEN_LIFETIME": timedelta(days=30),
 }
 
 SPECTACULAR_SETTINGS = {
@@ -134,3 +132,9 @@ CELERY_TIMEZONE = TIME_ZONE
 SMS_PROVIDER = env("SMS_PROVIDER", default="console")  # console | kavenegar | melipayamak
 SMS_API_KEY = env("SMS_API_KEY", default="")
 SMS_SENDER_NUMBER = env("SMS_SENDER_NUMBER", default="")
+
+# Firebase Admin SDK
+# روش ۱: مسیر فایل JSON سرویس‌اکانت (برای سرور)
+FIREBASE_SERVICE_ACCOUNT_FILE = env("FIREBASE_SERVICE_ACCOUNT_FILE", default="")
+# روش ۲: محتوای JSON سرویس‌اکانت به صورت رشته (برای Docker/CI)
+FIREBASE_SERVICE_ACCOUNT_JSON = env("FIREBASE_SERVICE_ACCOUNT_JSON", default="")

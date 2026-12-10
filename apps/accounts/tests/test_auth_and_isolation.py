@@ -161,4 +161,19 @@ def test_staff_update_without_password_succeeds_and_preserves_password(setup_sch
     # بررسی اینکه پسورد قبلی کاربر تغییر نکرده و همچنان معتبر است
     teacher.refresh_from_db()
     assert teacher.check_password("initial_password_123")
+
+
+@pytest.mark.django_db
+def test_single_token_workflow(setup_schools):
+    client = APIClient()
+    # لاگین کادر آموزشی و دریافت تک‌توکن ۳۰ روزه (بدون ریفرش‌توکن)
+    login_res = client.post(
+        "/api/v1/accounts/auth/staff/login/",
+        {"username": "admin_a", "password": "pass1234"},
+    )
+    assert login_res.status_code == 200
+    assert "token" in login_res.data
+    assert "access" in login_res.data
+    assert "refresh" not in login_res.data
+
 
