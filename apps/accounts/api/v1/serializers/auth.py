@@ -8,8 +8,78 @@ from apps.core.normalizers import (
     normalize_digits,
     normalize_phone,
 )
+from apps.core.normalizers import (
+    normalize_and_validate_national_code,
+    normalize_digits,
+    normalize_persian_text,
+    normalize_phone,
+)
 
 
+class MeProfileSerializer(serializers.ModelSerializer):
+    full_name = serializers.SerializerMethodField()
+    school_id = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = User
+        fields = [
+            "id",
+            "username",
+            "phone_number",
+            "first_name",
+            "last_name",
+            "full_name",
+            "role",
+            "school_id",
+            "is_active",
+        ]
+        read_only_fields = [
+            "id",
+            "username",
+            "full_name",
+            "role",
+            "school_id",
+            "is_active",
+        ]
+
+    def get_full_name(self, obj) -> str:
+        return f"{obj.first_name} {obj.last_name}".strip()
+
+    def validate_first_name(self, value):
+        return normalize_persian_text(value)
+
+    def validate_last_name(self, value):
+        return normalize_persian_text(value)
+
+    def validate_phone_number(self, value):
+        user = self.instance
+        if not value or not str(value).strip():
+            if user and user.role == User.Role.PARENT:
+                raise serializers.ValidationError("شماره موبایل برای اولیا الزامی است.")
+            return None
+
+        try:
+            normalized = normalize_phone(value)
+        except ValueError as e:
+            raise serializers.ValidationError(str(e))
+
+        if user:
+            conflict_exists = (
+                User.objects.filter(
+                    school_id=user.school_id,
+                    phone_number=normalized,
+                    role=user.role,
+                )
+                .exclude(pk=user.pk)
+                .exists()
+            )
+            if conflict_exists:
+                raise serializers.ValidationError(
+                    "این شماره موبایل قبلاً برای کاربر دیگری با همین نقش ثبت شده است."
+                )
+
+        return normalized
+    
 def get_tokens_for_user(user: User) -> dict:
     access = AccessToken.for_user(user)
     access["role"] = user.role

@@ -323,3 +323,102 @@ def test_disciplinary_record_cross_school_scoping(discipline_setup):
     )
     assert res_cl.status_code == 400
     assert "classroom" in (res_cl.data.get("errors") or res_cl.data)
+    
+@pytest.mark.django_db
+def test_teacher_cannot_update_or_delete_other_teacher_or_admin_record(discipline_setup):
+    """
+    بررسی محدودیت مالکیت معلم روی پرونده انضباطی در یک کلاس مشترک:
+    - معلم ۲ در همان کلاس می‌تواند مورد ثبت‌شده توسط معلم ۱ را ببیند (200)،
+      اما نمی‌تواند آن را ویرایش (PATCH/PUT) یا حذف (DELETE) کند (403).
+    - معلم ۱ می‌تواند مورد ثبت‌شده توسط خودش را ویرایش و حذف کند.
+    - معلم نمی‌تواند مورد ثبت‌شده توسط ادمین مدرسه را ویرایش یا حذف کند (403)،
+      اما ادمین مدرسه مجاز به ویرایش/حذف همه موارد مدرسه است.
+    """
+    school_a = discipline_setup["school_a"]
+    class_a1 = discipline_setup["class_a1"]
+    st1 = discipline_setup["st1"]
+    teacher_a1 = discipline_setup["teacher_a1"]
+    admin_a = discipline_setup["admin_a"]
+
+    teacher_a2 = User.objects.create_user(
+        username="teacher_a2",
+        password="pass1234",
+        first_name="سعید",
+        last_name="کریمی",
+        school=school_a,
+        role=User.Role.TEACHER,
+    )
+    TeacherAssignment.objects.create(
+        school=school_a,
+        teacher=teacher_a2,
+        classroom=class_a1,
+        subject_name="ادبیات",
+        session_number=2,
+    )
+
+    client = APIClient()
+
+    # ۱. معلم ۱ یک مورد انضباطی ثبت می‌کند
+    client.force_authenticate(user=teacher_a1)
+    res_create = client.post(
+        "/api/v1/discipline/",
+        {
+            "student": st1.id,
+            "date": "1404-07-26",
+            "category": "BEHAVIORAL",
+            "description": "ایجاد بی‌نظمی در کلاس ریاضی",
+            "score_impact": -1,
+        },
+        format="json",
+    )
+    assert res_create.status_code == 201
+    teacher1_record_id = res_create.data["id"]
+
+    # ۲. معلم ۲ (هم‌کلاس) می‌تواند ببیند، اما ویرایش و حذف آن مسدود است (403)
+    client.force_authenticate(user=teacher_a2)
+    assert client.get(f"/api/v1/discipline/{teacher1_record_id}/").status_code == 200
+    assert (
+        client.patch(
+            f"/api/v1/discipline/{teacher1_record_id}/",
+            {"description": "تغییر توسط معلم دیگر"},
+            format="json",
+        ).status_code
+        == 403
+    )
+    assert client.delete(f"/api/v1/discipline/{teacher1_record_id}/").status_code == 403
+
+    # ۳. خود معلم ۱ (ایجادکننده) می‌تواند آن را ویرایش و حذف کند
+    client.force_authenticate(user=teacher_a1)
+    res_own_patch = client.patch(
+        f"/api/v1/discipline/{teacher1_record_id}/",
+        {"description": "اصلاح توضیح توسط خود معلم"},
+        format="json",
+    )
+    assert res_own_patch.status_code == 200
+    assert client.delete(f"/api/v1/discipline/{teacher1_record_id}/").status_code == 204
+
+    # ۴. ادمین مدرسه موردی ثبت می‌کند؛ معلم ۱ نباید بتواند آن را ویرایش یا حذف کند
+    client.force_authenticate(user=admin_a)
+    res_admin_rec = client.post(
+        "/api/v1/discipline/",
+        {
+            "student": st1.id,
+            "date": "1404-07-27",
+            "category": "TARDINESS",
+            "description": "تأخیر ثبت‌شده توسط دفتر مدرسه",
+        },
+        format="json",
+    )
+    assert res_admin_rec.status_code == 201
+    admin_record_id = res_admin_rec.data["id"]
+
+    client.force_authenticate(user=teacher_a1)
+    assert (
+        client.patch(
+            f"/api/v1/discipline/{admin_record_id}/",
+            {"description": "تلاش معلم برای تغییر پرونده ادمین"},
+            format="json",
+        ).status_code
+        == 403
+    )
+    assert client.delete(f"/api/v1/discipline/{admin_record_id}/").status_code == 403

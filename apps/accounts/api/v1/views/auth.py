@@ -2,7 +2,7 @@ from django.apps import apps
 from django.db import transaction
 from rest_framework import status, views
 from rest_framework.exceptions import AuthenticationFailed, PermissionDenied
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny ,IsAuthenticated
 from rest_framework.response import Response
 
 from apps.accounts.models import User
@@ -12,13 +12,36 @@ from apps.accounts.services import (
     verify_otp_code,
 )
 from apps.accounts.api.v1.serializers.auth import (
+    MeProfileSerializer,
     OTPRequestSerializer,
     OTPVerifySerializer,
     StaffLoginSerializer,
     get_tokens_for_user,
 )
 
+class MeProfileView(views.APIView):
+    """مشاهده و ویرایش پروفایل کاربر جاری برای تمام نقش‌های لاگین‌شده."""
 
+    permission_classes = [IsAuthenticated]
+
+    def _check_school_active(self, user):
+        if user.school and not user.school.is_active:
+            raise PermissionDenied("مدرسه‌ی شما غیرفعال است.")
+
+    def get(self, request):
+        self._check_school_active(request.user)
+        serializer = MeProfileSerializer(request.user)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    def patch(self, request):
+        self._check_school_active(request.user)
+        serializer = MeProfileSerializer(
+            request.user, data=request.data, partial=True
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data, status=status.HTTP_200_OK)
+    
 class StaffLoginView(views.APIView):
     permission_classes = [AllowAny]
 

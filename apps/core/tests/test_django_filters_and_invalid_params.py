@@ -83,12 +83,12 @@ def test_invalid_filter_param_returns_400_instead_of_500(filter_test_setup):
     assert "classroom" in (res_enr.data.get("errors") or res_enr.data)
 
     # ۵. فیلتر حضور و غیاب با شناسه کلاس نامعتبر
-    res_att = client.get("/api/v1/attendance/records/?classroom=abc")
+    res_att = client.get("/api/v1/attendance/?classroom=abc")
     assert res_att.status_code == 400
     assert "classroom" in (res_att.data.get("errors") or res_att.data)
 
     # ۶. فیلتر انضباطی با شناسه دانش‌آموز نامعتبر
-    res_disc = client.get("/api/v1/discipline/records/?student=invalid_id")
+    res_disc = client.get("/api/v1/discipline/?student=invalid_id")
     assert res_disc.status_code == 400
     assert "student" in (res_disc.data.get("errors") or res_disc.data)
 
@@ -108,6 +108,7 @@ def test_valid_filter_params_work_as_expected(filter_test_setup):
 
     c_id = filter_test_setup["classroom"].id
     y_id = filter_test_setup["year"].id
+    s_id = filter_test_setup["student"].id
 
     res_st = client.get(f"/api/v1/students/?classroom={c_id}")
     assert res_st.status_code == 200
@@ -120,3 +121,9 @@ def test_valid_filter_params_work_as_expected(filter_test_setup):
     res_enr = client.get(f"/api/v1/students/enrollments/?classroom={c_id}")
     assert res_enr.status_code == 200
     assert len(res_enr.data["results"]) == 1
+
+    res_att = client.get(f"/api/v1/attendance/?classroom={c_id}")
+    assert res_att.status_code == 200
+
+    res_disc = client.get(f"/api/v1/discipline/?student={s_id}")
+    assert res_disc.status_code == 200

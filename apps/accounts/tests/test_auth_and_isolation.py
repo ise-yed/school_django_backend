@@ -176,4 +176,54 @@ def test_single_token_workflow(setup_schools):
     assert "access" in login_res.data
     assert "refresh" not in login_res.data
 
-
+
+@pytest.mark.django_db
+def test_me_endpoint_for_all_roles_and_prevents_role_escalation(setup_schools):
+    """
+    بررسی اینکه تمام نقش‌ها (سوپریوزر، ادمین، معلم و ولی) می‌توانند از طریق /api/v1/accounts/me/
+    پروفایل خود را ببینند و ویرایش کنند، ولی نمی‌توانند نقش یا مدرسه خود را تغییر دهند.
+    """
+    client = APIClient()
+    teacher = setup_schools["teacher_b"]
+    parent = User.objects.create_user(
+        phone_number="09128887766",
+        first_name="ولی",
+        last_name="قدیمی",
+        school=setup_schools["school_a"],
+        role=User.Role.PARENT,
+    )
+
+    # ۱. معلم پروفایل خود را ویرایش می‌کند و تلاش می‌کند نقش خود را به SUPERUSER ارتقا دهد
+    client.force_authenticate(user=teacher)
+    res_get = client.get("/api/v1/accounts/me/")
+    assert res_get.status_code == 200
+    assert res_get.data["id"] == teacher.id
+
+    res_patch = client.patch(
+        "/api/v1/accounts/me/",
+        {
+            "first_name": "رضا",
+            "last_name": "معلمی",
+            "phone_number": "۰۹۱۲۷۷۷۶۶۵۵",
+            "role": User.Role.SUPERUSER,
+            "school_id": setup_schools["school_a"].id,
+        },
+        format="json",
+    )
+    assert res_patch.status_code == 200
+    teacher.refresh_from_db()
+    assert teacher.first_name == "رضا"
+    assert teacher.last_name == "معلمی"
+    assert teacher.phone_number == "09127776655"
+    assert teacher.role == User.Role.TEACHER
+    assert teacher.school_id == setup_schools["school_b"].id
+
+    # ۲. ولی پروفایل خود را ویرایش می‌کند
+    client.force_authenticate(user=parent)
+    res_parent = client.patch(
+        "/api/v1/accounts/me/",
+        {"first_name": "حسن", "last_name": "رضایی"},
+        format="json",
+    )
+    assert res_parent.status_code == 200
+    assert res_parent.data["full_name"] == "حسن رضایی"

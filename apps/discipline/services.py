@@ -31,6 +31,17 @@ def ensure_teacher_has_classroom_access(user: User, classroom: Classroom) -> Non
         raise PermissionDenied("شما فقط به کلاس‌های تخصیص‌یافته به خودتان دسترسی دارید.")
 
 
+def ensure_teacher_can_modify_record(user: User, record: DisciplinaryRecord) -> None:
+    """
+    ادمین مدرسه مجاز به ویرایش/حذف تمام پرونده‌های مدرسه است؛
+    معلم فقط مجاز به ویرایش/حذف پرونده‌هایی است که خودش ایجاد کرده است.
+    """
+    if user.role == User.Role.TEACHER and record.created_by_id != user.id:
+        raise PermissionDenied(
+            "شما فقط مجاز به ویرایش یا حذف موارد انضباطی ثبت‌شده توسط خودتان هستید."
+        )
+
+
 def resolve_and_validate_student_classroom(
     school, student: Student, classroom: Classroom | None = None
 ) -> Classroom:
@@ -115,6 +126,7 @@ def update_disciplinary_record(
     ip_address: str | None = None,
 ) -> DisciplinaryRecord:
     ensure_teacher_has_classroom_access(user, record.classroom)
+    ensure_teacher_can_modify_record(user, record)
 
     if "classroom" in validated_data and validated_data["classroom"] != record.classroom:
         new_classroom = resolve_and_validate_student_classroom(
@@ -160,6 +172,7 @@ def delete_disciplinary_record(
     ip_address: str | None = None,
 ) -> None:
     ensure_teacher_has_classroom_access(user, record.classroom)
+    ensure_teacher_can_modify_record(user, record)
     old_snapshot = _serialize_record_snapshot(record)
     record_id = str(record.id)
     school = record.school
