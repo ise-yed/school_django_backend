@@ -17,6 +17,7 @@ urlpatterns = [
     path("api/v1/discipline/", include("apps.discipline.api.v1.urls")),
     path("api/v1/notifications/", include("apps.notifications.api.v1.urls")),
     path("api/v1/app/", include("apps.app_versions.api.v1.urls")),
+    path("api/v1/assessments/", include("apps.assessments.api.v1.urls")),
 ]
 
 # در محیط توسعه، فایل‌های media (از جمله APK) از طریق Django سرو می‌شوند

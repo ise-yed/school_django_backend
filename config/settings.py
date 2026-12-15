@@ -35,6 +35,7 @@ INSTALLED_APPS = [
     "apps.imports",
     "apps.attendance",
     "apps.discipline",
+    "apps.assessments",
     "apps.notifications",
     "apps.app_versions",
 ]
