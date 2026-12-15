@@ -5,7 +5,7 @@ class NotificationType(models.TextChoices):
     ANNOUNCEMENT = "announcement", "اعلان مدرسه"
     ATTENDANCE_ALERT = "attendance_alert", "هشدار غیبت / تأخیر"
     DISCIPLINE_NOTICE = "discipline_notice", "اطلاعیه انضباطی / تشویقی"
-
+    ASSESSMENT_RESULT = "assessment_result", "نتیجه ارزشیابی / امتحان"
 
 class AnnouncementTargetType(models.TextChoices):
     SCHOOL = "SCHOOL", "کل مدرسه"

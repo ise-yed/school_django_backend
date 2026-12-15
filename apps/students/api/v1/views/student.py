@@ -16,7 +16,14 @@ from apps.students.api.v1.serializers.student import (
 from apps.students.api.v1.filters import EnrollmentFilter, StudentFilter
 from apps.students.models import Enrollment, Student
 from apps.students.services import apply_student_search_and_filters
-
+from django.http import HttpResponse
+from apps.attendance.models import AttendanceRecord
+from apps.core.excel_utils import parse_optional_jalali_date
+from apps.discipline.models import DisciplinaryRecord
+from apps.students.exports import (
+    generate_class_activity_workbook,
+    generate_student_activity_workbook,
+)
 
 class StudentAccessPermission(IsSchoolAdminOrTeacherReadOnly):
     """
@@ -111,6 +118,139 @@ class StudentViewSet(BaseViewSet):
 
         serializer = self.get_serializer(queryset, many=True)
         return Response(serializer.data)
+    @action(
+        detail=True,
+        methods=["get"],
+        url_path="activity-report",
+        permission_classes=[StudentAccessPermission],
+    )
+    def student_activity_report(self, request, pk=None):
+        """
+        گزارش نوع ۲: کارنامه اکسل کامل فعالیت‌های یک دانش‌آموز (حضور و غیاب + انضباطی).
+        پارامترهای اختیاری: ?date_from=1404-07-01&date_to=1404-09-30
+        """
+        student = self.get_object()
+        school = self.get_school()
+        user = request.user
+
+        date_from = parse_optional_jalali_date(
+            request.query_params.get("date_from"), "date_from"
+        )
+        date_to = parse_optional_jalali_date(
+            request.query_params.get("date_to"), "date_to"
+        )
+
+        att_qs = AttendanceRecord.objects.for_school(school).filter(
+            student=student
+        ).select_related("classroom", "recorded_by")
+        disc_qs = DisciplinaryRecord.objects.for_school(school).filter(
+            student=student
+        ).select_related("classroom", "created_by")
+
+        if user.role == User.Role.TEACHER:
+            att_qs = att_qs.filter(
+                classroom__teacher_assignments__teacher=user
+            ).distinct()
+            disc_qs = disc_qs.filter(
+                classroom__teacher_assignments__teacher=user
+            ).distinct()
+
+        if date_from:
+            att_qs = att_qs.filter(date__gte=date_from)
+            disc_qs = disc_qs.filter(date__gte=date_from)
+        if date_to:
+            att_qs = att_qs.filter(date__lte=date_to)
+            disc_qs = disc_qs.filter(date__lte=date_to)
+
+        content = generate_student_activity_workbook(
+            student=student,
+            attendance_records=att_qs,
+            discipline_records=disc_qs,
+            date_from=date_from,
+            date_to=date_to,
+        )
+        response = HttpResponse(
+            content,
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        response["Content-Disposition"] = (
+            f'attachment; filename="student_activity_{student.national_code}.xlsx"'
+        )
+        return response
+
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path="activity-report",
+        permission_classes=[StudentAccessPermission],
+    )
+    def class_activity_report(self, request):
+        """
+        گزارش نوع ۳: گزارش اکسل جامع فعالیت‌های کلاس یا کل مدرسه (حضور و غیاب + انضباطی).
+        پارامترهای اختیاری: ?classroom=&date_from=&date_to=&include_present=true|false
+        """
+        students_qs = self.filter_queryset(self.get_queryset())
+        students_list = list(students_qs)
+        student_ids = [s.id for s in students_list]
+
+        school = self.get_school()
+        user = request.user
+
+        date_from = parse_optional_jalali_date(
+            request.query_params.get("date_from"), "date_from"
+        )
+        date_to = parse_optional_jalali_date(
+            request.query_params.get("date_to"), "date_to"
+        )
+        include_present = str(
+            request.query_params.get("include_present", "false")
+        ).lower() in ("true", "1")
+        classroom_param = request.query_params.get("classroom")
+
+        att_qs = (
+            AttendanceRecord.objects.for_school(school)
+            .filter(student_id__in=student_ids)
+            .select_related("student", "classroom", "recorded_by")
+        )
+        disc_qs = (
+            DisciplinaryRecord.objects.for_school(school)
+            .filter(student_id__in=student_ids)
+            .select_related("student", "classroom", "created_by")
+        )
+
+        if classroom_param and classroom_param.isdigit():
+            att_qs = att_qs.filter(classroom_id=int(classroom_param))
+            disc_qs = disc_qs.filter(classroom_id=int(classroom_param))
+
+        if user.role == User.Role.TEACHER:
+            att_qs = att_qs.filter(
+                classroom__teacher_assignments__teacher=user
+            ).distinct()
+            disc_qs = disc_qs.filter(
+                classroom__teacher_assignments__teacher=user
+            ).distinct()
+
+        if date_from:
+            att_qs = att_qs.filter(date__gte=date_from)
+            disc_qs = disc_qs.filter(date__gte=date_from)
+        if date_to:
+            att_qs = att_qs.filter(date__lte=date_to)
+            disc_qs = disc_qs.filter(date__lte=date_to)
+
+        content = generate_class_activity_workbook(
+            students=students_list,
+            attendance_records=att_qs,
+            discipline_records=disc_qs,
+            include_present_in_details=include_present,
+        )
+        response = HttpResponse(
+            content,
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        response["Content-Disposition"] = (
+            'attachment; filename="class_activity_report.xlsx"'
+        )
+        return response
 
 
 class EnrollmentViewSet(BaseViewSet):

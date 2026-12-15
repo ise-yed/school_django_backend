@@ -1,7 +1,9 @@
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.response import Response
-
+from django.http import HttpResponse
+from apps.discipline.exports import generate_discipline_export_workbook
+from apps.students.models import Enrollment, Student
 from apps.accounts.models import User
 from apps.core.fields import JalaliDateField
 from apps.core.models import AuditLog
@@ -113,6 +115,89 @@ class DisciplinaryRecordViewSet(BaseViewSet):
         )
         serializer = AuditLogSerializer(logs, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
+    
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path="export",
+        permission_classes=[DisciplineAccessPermission],
+    )
+    def export_excel(self, request):
+        """
+        خروجی اکسل پرونده‌های انضباطی با پشتیبانی از فیلترهای:
+        ?classroom=&student=&category=&date=&date_from=&date_to=
+        """
+        qs = self.filter_queryset(self.get_queryset()).select_related(
+            "student", "classroom", "created_by", "updated_by"
+        )
+
+        # ساخت لیست پایه دانش‌آموزان در صورت فیلتر روی کلاس یا یک دانش‌آموز خاص
+        # تا دانش‌آموزان بدون تذکر نیز با نمره ۲۰ در شیت جمع‌بندی بیایند
+        students_roster = None
+        school = self.get_school()
+        user = request.user
+        classroom_param = request.query_params.get("classroom")
+        student_param = request.query_params.get("student")
+
+        if student_param and student_param.isdigit():
+            st_qs = Student.objects.for_school(school).filter(pk=int(student_param))
+            if user.role == User.Role.TEACHER:
+                st_qs = st_qs.filter(
+                    enrollments__classroom__teacher_assignments__teacher=user,
+                    enrollments__is_active=True,
+                )
+            elif user.role == User.Role.PARENT:
+                st_qs = st_qs.filter(
+                    parent_links__parent_user=user,
+                    parent_links__is_verified=True,
+                )
+            st_obj = st_qs.distinct().first()
+            if st_obj:
+                enr = (
+                    st_obj.enrollments.filter(is_active=True)
+                    .select_related("classroom")
+                    .order_by("-academic_year__is_current", "-id")
+                    .first()
+                )
+                students_roster = [
+                    {
+                        "student": st_obj,
+                        "classroom_name": enr.classroom.name if enr else "—",
+                    }
+                ]
+        elif classroom_param and classroom_param.isdigit():
+            enr_qs = (
+                Enrollment.objects.for_school(school)
+                .filter(
+                    classroom_id=int(classroom_param),
+                    is_active=True,
+                    student__is_active=True,
+                )
+                .select_related("student", "classroom")
+                .order_by("student__last_name", "student__first_name", "student_id")
+            )
+            if user.role == User.Role.TEACHER:
+                enr_qs = enr_qs.filter(classroom__teacher_assignments__teacher=user)
+            elif user.role == User.Role.PARENT:
+                enr_qs = enr_qs.filter(
+                    student__parent_links__parent_user=user,
+                    student__parent_links__is_verified=True,
+                )
+            students_roster = [
+                {"student": e.student, "classroom_name": e.classroom.name}
+                for e in enr_qs.distinct()
+            ]
+
+        content = generate_discipline_export_workbook(
+            qs,
+            students_roster=students_roster,
+        )
+        response = HttpResponse(
+            content,
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        response["Content-Disposition"] = 'attachment; filename="discipline_report.xlsx"'
+        return response
 
 
 class DisciplinaryAuditLogViewSet(BaseViewSet):
